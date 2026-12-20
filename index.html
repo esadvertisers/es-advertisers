@@ -164,7 +164,6 @@ function closeViewer(){
   document.getElementById('viewerContent').innerHTML = '';
   try { if (document.fullscreenElement) { document.exitFullscreen(); } } catch(e) {}
 }
-// FIXED ADMIN - USES PROMPT, NO HIDDEN POPUP
 function adminLogin(){
   if (isAdmin) { alert('Already logged in as Admin'); return; }
   var pin = prompt("Enter Admin PIN - Owner Only:");
@@ -187,19 +186,33 @@ function toggleForm(){
   if (f.style.display === 'block') { f.style.display = 'none'; }
   else { f.style.display = 'block'; }
 }
-function closePayment(){ document.getElementById('payModal').classList.remove('open'); }
+function closePayment(){
+  var m = document.getElementById('payModal');
+  m.classList.remove('open');
+  m.style.display = 'none';
+}
+function openPayment(){
+  var m = document.getElementById('payModal');
+  m.classList.add('open');
+  m.style.display = 'flex';
+  m.style.alignItems = 'center';
+  m.style.justifyContent = 'center';
+}
 function handlePublishClick(){
-  var t = document.getElementById('title').value;
-  var p = document.getElementById('price').value;
-  var ph = document.getElementById('phone').value;
-  var d = document.getElementById('desc').value;
-  if (!t || !p || !ph || !d) { alert('Fill Title, Price, Phone, Description'); return; }
+  var t = document.getElementById('title').value.trim();
+  var p = document.getElementById('price').value.trim();
+  var ph = document.getElementById('phone').value.trim();
+  var d = document.getElementById('desc').value.trim();
+  if (!t) { alert('Please fill Ad Title first'); document.getElementById('title').focus(); return; }
+  if (!p) { alert('Please fill Price first'); document.getElementById('price').focus(); return; }
+  if (!ph) { alert('Please fill Your Phone first'); document.getElementById('phone').focus(); return; }
+  if (!d) { alert('Please fill Description first'); document.getElementById('desc').focus(); return; }
   if (isAdmin) { publishAd(); }
-  else { document.getElementById('payModal').classList.add('open'); }
+  else { openPayment(); }
 }
 function sendVia(type){
-  var payer = document.getElementById('payerPhone').value;
-  var trans = document.getElementById('transId').value;
+  var payer = document.getElementById('payerPhone').value.trim();
+  var trans = document.getElementById('transId').value.trim();
   if (!payer) { alert('Enter MoMo number that paid'); return; }
   if (!trans) { alert('Enter Transaction ID'); return; }
   var msg = "NEW AD - ES ADVERTISERS\nTitle: " + document.getElementById('title').value + "\nCategory: " + document.getElementById('category').value + "\nPrice: " + document.getElementById('price').value + " UGX\nPhone: " + document.getElementById('phone').value + "\nLocation: " + (document.getElementById('location').value || 'Kampala') + "\nAd: " + document.getElementById('desc').value + "\nPhoto/Video Link: " + document.getElementById('mediaLink').value + "\nAmount: 3000 UGX\nMoMo Number Used: " + payer + "\nTransaction ID: " + trans + "\nPlease check and approve.";
