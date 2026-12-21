@@ -283,5 +283,55 @@ function deleteAd(idx){
 updateAdminUI();
 renderAds();
 </script>
+<!-- ES ADVERTISERS - REAL DATABASE + REAL PAYMENT - DO NOT DELETE -->
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import { getFirestore, collection, addDoc, getDocs, query, where, updateDoc, doc, onSnapshot, orderBy } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyCRPbMRvAxv-iCtriEi5tlmUQO0ocbTloY",
+  authDomain: "es-advertisers-71d47.firebaseapp.com",
+  projectId: "es-advertisers-71d47",
+  storageBucket: "es-advertisers-71d47.firebasestorage.app",
+  messagingSenderId: "526813555150",
+  appId: "1:526813555150:web:9802ea0999ff3f7021639f"
+};
+const app = initializeApp(firebaseConfig);
+const db = getFirestore(app);
+const MOMO_NUMBER = "0730059110";
+const ADMIN_PIN = "7789";
+window.ES_MOMO = MOMO_NUMBER;
+window.ES_ADMIN_PIN = ADMIN_PIN;
+window.ES_DB = db;
+window.ES_FIRE = { collection, addDoc, getDocs, query, where, updateDoc, doc, onSnapshot, orderBy };
+console.log("ES Firebase Connected ✅");
+
+// Helper: Save new ad to Firebase - call this from your existing Post Ad button
+window.saveAdToFirebase = async function(adData){
+  try{
+    await addDoc(collection(db, "ads"), {
+      ...adData,
+      status: "pending",
+      momoNumber: MOMO_NUMBER,
+      createdAt: new Date().toISOString()
+    });
+    alert("Ad sent for approval! After you pay to "+MOMO_NUMBER+", enter your Transaction ID. Admin will approve.");
+    return true;
+  }catch(e){ alert("Error saving ad: "+e.message); return false; }
+};
+
+// Helper: Admin approve
+window.approveAd = async function(adId, pin){
+  if(pin !== ADMIN_PIN){ alert("Wrong PIN"); return; }
+  await updateDoc(doc(db, "ads", adId), { status: "approved" });
+  alert("Approved ✅");
+};
+window.rejectAd = async function(adId, pin){
+  if(pin !== ADMIN_PIN){ alert("Wrong PIN"); return; }
+  await updateDoc(doc(db, "ads", adId), { status: "rejected" });
+  alert("Rejected");
+};
+</script>
+<!-- END ES REAL DATABASE -->
 </body>
 </html>
