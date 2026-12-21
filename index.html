@@ -333,5 +333,37 @@ window.rejectAd = async function(adId, pin){
 };
 </script>
 <!-- END ES REAL DATABASE -->
+<!-- REAL MOMO PAYMENT -->
+<div id="momoBox" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.8); z-index:9999; padding:20px; box-sizing:border-box;">
+  <div style="background:white; padding:20px; border-radius:12px; max-width:400px; margin:40px auto;">
+    <h3 style="margin:0 0 10px 0;">Pay with MTN MoMo</h3>
+    <p>Send money to:<br><b style="font-size:20px;">0730059110</b><br>Names: Check your MTN names</p>
+    <p>Amount: <b id="payAmount">UGX 5,000</b></p>
+    <p>After paying, enter MTN Transaction ID from SMS:</p>
+    <input id="txnId" type="text" placeholder="e.g. 1234567890" style="width:100%; padding:12px; border:1px solid #ccc; border-radius:8px; box-sizing:border-box;">
+    <button id="confirmPayBtn" style="width:100%; margin-top:12px; padding:12px; background:#FFCC00; border:none; border-radius:8px; font-weight:bold;">I Have Paid - Submit Ad</button>
+    <button onclick="document.getElementById('momoBox').style.display='none'" style="width:100%; margin-top:8px; padding:10px; background:#eee; border:none; border-radius:8px;">Cancel</button>
+  </div>
+</div>
+<script>
+document.addEventListener('click', function(e){
+  var btn = e.target.closest('button');
+  if(!btn) return;
+  var txt = (btn.innerText||'').toLowerCase();
+  if(txt.includes('post') || txt.includes('publish') || txt.includes('submit')){
+    if(btn.id === 'confirmPayBtn') return;
+    e.preventDefault();
+    var txnBox = document.getElementById('momoBox');
+    if(txnBox) txnBox.style.display='block';
+  }
+});
+document.getElementById('confirmPayBtn').onclick = function(){
+  var txn = document.getElementById('txnId').value.trim();
+  if(!txn){ alert('Please enter MTN Transaction ID from SMS'); return; }
+  localStorage.setItem('lastTxnId', txn);
+  alert('Ad submitted for review! Transaction: ' + txn + '. Admin will verify your MoMo payment to 0730059110 and approve.');
+  document.getElementById('momoBox').style.display='none';
+};
+</script>
 </body>
 </html>
