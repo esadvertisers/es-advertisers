@@ -365,5 +365,49 @@ document.getElementById('confirmPayBtn').onclick = function(){
   document.getElementById('momoBox').style.display='none';
 };
 </script>
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore-compat.js"></script>
+<script>
+const firebaseConfig = {
+  apiKey: "AIzaSyCrHMphDaI9NbqnmR9FzdXkQEveuA8_D6s",
+  authDomain: "es-advertisers-7f701.firebaseapp.com",
+  projectId: "es-advertisers-7f701",
+  storageBucket: "es-advertisers-7f701.firebasestorage.app",
+  messagingSenderId: "256172525364",
+  appId: "1:256172525364:web:e4d817b3cb4983957a8761"
+};
+firebase.initializeApp(firebaseConfig);
+const db = firebase.firestore();
+document.getElementById('confirmPayBtn').onclick = function(){
+  var txn = document.getElementById('txnId').value.trim();
+  if(!txn){ alert('Please enter MTN Transaction ID'); return; }
+  var inputs = document.querySelectorAll('input, textarea, select');
+  var adText = "";
+  inputs.forEach(function(i){ if(i.value && i.id!=='txnId' && i.id!=='search') adText += i.placeholder + ": " + i.value + " | "; });
+  db.collection('ads').add({
+    text: adText,
+    txnId: txn,
+    status: 'pending',
+    created: new Date().toISOString()
+  }).then(function(){
+    document.getElementById('momoBox').style.display='none';
+    var msg = "Hello ES Advertisers, I paid via MoMo. Txn: " + txn + ". Please approve my ad.";
+    window.open("https://wa.me/256730059110?text=" + encodeURIComponent(msg), '_blank');
+    alert('Ad saved as PENDING. Admin will verify MoMo and approve.');
+  });
+};
+function loadLiveAds(){
+  db.collection('ads').where('status','==','approved').onSnapshot(function(snap){
+    var box = document.getElementById('liveAdsBox');
+    if(!box){ box = document.createElement('div'); box.id='liveAdsBox'; document.body.prepend(box); }
+    box.innerHTML = '<h3>Live Ads</h3>';
+    snap.forEach(function(doc){
+      var d = doc.data();
+      box.innerHTML += '<div style="border:1px solid #ddd;padding:10px;margin:10px;border-radius:8px;">'+d.text+'<br><small>Txn: '+d.txnId+'</small></div>';
+    });
+  });
+}
+loadLiveAds();
+</script>
 </body>
 </html>
