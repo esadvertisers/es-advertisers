@@ -11,7 +11,7 @@ header{background:#0a1a3a;color:#fff;padding:15px 20px;display:flex;justify-cont
 header h1{font-size:19px;color:#ffcc00}
 header h1 span{color:#fff;font-size:12px;display:block;font-weight:normal}
 .btn-top{background:#ffcc00;border:none;padding:12px 16px;border-radius:8px;font-weight:bold;cursor:pointer;font-size:15px}
-.btn-admin{background:#fff;color:#0a1a3a;border:none;padding:12px 14px;border-radius:8px;font-weight:bold;cursor:pointer;font-size:15px}
+.btn-admin{background:#fff;color:#0a1a3a;border:none;padding:12px 14px;border-radius:8px;font-weight:bold;cursor:pointer;font-size:15px;display:none}
 .container{max-width:1000px;margin:auto;padding:20px}
 .notice{background:#fff3cd;border:1px solid #ffcc00;padding:15px;border-radius:10px;margin-bottom:20px;text-align:center;line-height:1.6}
 .admin-banner{background:#0a1a3a;color:#fff;padding:12px;border-radius:10px;margin-bottom:15px;text-align:center;display:none}
@@ -38,6 +38,8 @@ header h1 span{color:#fff;font-size:12px;display:block;font-weight:normal}
 .whatsapp{background:#25D366;color:#fff;text-decoration:none;display:block;text-align:center;padding:11px;border-radius:8px;font-weight:bold;margin-top:10px}
 .download-btn{background:#0a1a3a;color:#fff;border:none;width:100%;padding:10px;border-radius:8px;cursor:pointer;margin-top:8px;font-weight:bold}
 .delete{background:#ff4444;color:#fff;border:none;width:100%;padding:8px;border-radius:8px;cursor:pointer;margin-top:8px}
+.approve{background:#25D366;color:#fff;border:none;width:100%;padding:10px;border-radius:8px;cursor:pointer;margin-top:8px;font-weight:bold}
+.pending-tag{background:#ff4444;color:#fff;padding:4px 10px;border-radius:20px;font-size:12px}
 .modal{display:none;position:fixed;inset:0;background:rgba(0,0,0,.75);z-index:999;align-items:center;justify-content:center;padding:20px}
 .modal.open{display:flex}
 .modal-box{background:#fff;width:100%;max-width:430px;padding:25px;border-radius:15px;text-align:center;max-height:90vh;overflow-y:auto}
@@ -73,7 +75,7 @@ footer b{color:#0a1a3a}
 <input type="file" id="mediaFile" accept="image/*,video/*">
 <input id="mediaLink" placeholder="Or paste photo/video link https://...">
 <textarea id="desc" placeholder="Describe your product..."></textarea>
-<button type="button" class="btn btn-yellow" onclick="handlePublishClick()">Continue to Pay UGX 3,000 →</button>
+<button type="button" class="btn btn-yellow" id="publishBtn" onclick="handlePublishClick()">Continue to Pay UGX 3,000 →</button>
 </div>
 <div class="filter-box">
 <h3>🔍 Find Ads By Category:</h3>
@@ -92,8 +94,7 @@ footer b{color:#0a1a3a}
 </div>
 <h2>Latest Ads (<span id="count">0</span>)</h2><br>
 <div class="ads" id="adsList"></div>
-<p id="emptyMsg" style="text-align:center;padding:40px;color:#888;display:none">No ads yet in this category. Be the first to post!</p>
-<p style="text-align:center;margin-top:20px"><a href="#" onclick="fixSite();return false;" style="color:#999;font-size:12px">If buttons don't work, tap here to Fix Site</a></p>
+<p id="emptyMsg" style="text-align:center;padding:40px;color:#888">Loading ads...</p>
 </div>
 <div class="modal" id="payModal"><div class="modal-box">
 <h2>Pay UGX 3,000 to Publish</h2>
@@ -110,304 +111,184 @@ footer b{color:#0a1a3a}
 </div>
 <a class="float-wa" href="https://wa.me/256730059110?text=Hi%20E%26S" target="_blank">💬</a>
 <footer>© 2026 E&S | Owner: +256730059110 | MoMo: 0730059110 | 3,000 UGX / Year<br><b>Powered By Sorna</b></footer>
+
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script>
-var isAdmin = false;
-var ads = [];
-var currentFilter = 'All';
+firebase.initializeApp({
+  apiKey: "AIzaSyA7wsBlwl5mQ4p7o_a2SV194mq1SAHaLkc",
+  authDomain: "es-advertisers-fbbb5.firebaseapp.com",
+  projectId: "es-advertisers-fbbb5",
+  storageBucket: "es-advertisers-fbbb5.firebasestorage.app",
+  messagingSenderId: "569097167121",
+  appId: "1:569097167121:web:fe8dc4b3fe9abbc5d96cb0"
+});
+var db = firebase.firestore();
+
+/* ADMIN ONLY ON OWNER PHONE */
+if (window.location.hash === '#admin7789') {
+  try { localStorage.setItem('esAdminDevice','yes'); } catch(e){}
+  history.replaceState(null,'',window.location.pathname);
+}
+var isAdminDevice = false, isAdmin = false;
 try {
-  if (localStorage.getItem('esAdmin') === 'yes') { isAdmin = true; }
-  var saved = localStorage.getItem('esAds');
-  if (saved) {
-    var parsed = JSON.parse(saved);
-    if (parsed && parsed.length !== undefined) { ads = parsed; }
-  }
-} catch(e) {
-  try { localStorage.removeItem('esAds'); } catch(err) {}
+  isAdminDevice = localStorage.getItem('esAdminDevice') === 'yes';
+  isAdmin = isAdminDevice && localStorage.getItem('esAdmin') === 'yes';
+} catch(e){}
+
+var ads = [], currentFilter = 'All';
+
+function esc(s){ return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+
+db.collection('ads').orderBy('createdAt','desc').onSnapshot(function(snap){
   ads = [];
-  isAdmin = false;
-}
-if (window.location.href.indexOf('fix=1') > -1) {
-  try { localStorage.clear(); } catch(e) {}
-  ads = []; isAdmin = false;
-}
-function fixSite(){
-  try { localStorage.clear(); } catch(e) {}
-  alert('Fixed! Page will reload now.');
-  window.location.href = window.location.pathname + '?fix=1';
-}
+  snap.forEach(function(d){ var a=d.data(); a.id=d.id; ads.push(a); });
+  renderAds();
+}, function(err){
+  document.getElementById('emptyMsg').innerText = 'Error loading ads: ' + err.message;
+});
+
 function setFilter(cat, btn){
   currentFilter = cat;
   var all = document.querySelectorAll('.filter-btn');
   for (var i=0;i<all.length;i++){ all[i].classList.remove('active'); }
-  if (btn) { btn.classList.add('active'); }
-  document.getElementById('filterText').innerText = 'Showing: ' + cat + (cat==='All' ? ' Ads' : ' Ads Only');
+  if (btn) btn.classList.add('active');
+  document.getElementById('filterText').innerText = 'Showing: ' + cat + ' Ads';
   renderAds();
 }
 function toggleFull(idx){
   var ad = ads[idx]; if(!ad) return;
   var viewer = document.getElementById('viewer');
-  var content = document.getElementById('viewerContent');
   document.getElementById('viewerTitle').innerText = ad.title || 'Ad Photo';
-  if (ad.type === 'video') {
-    content.innerHTML = '<video src="' + ad.media + '" controls autoplay playsinline style="width:100%;height:100%"></video>';
-  } else {
-    content.innerHTML = '<img src="' + ad.media + '">';
-  }
+  document.getElementById('viewerContent').innerHTML = ad.type==='video' ? '<video src="'+esc(ad.media)+'" controls autoplay playsinline style="width:100%;height:100%"></video>' : '<img src="'+esc(ad.media)+'">';
   viewer.classList.add('open');
-  try {
-    if (viewer.requestFullscreen) { viewer.requestFullscreen(); }
-    else if (viewer.webkitRequestFullscreen) { viewer.webkitRequestFullscreen(); }
-  } catch(e) {}
+  try{ if(viewer.requestFullscreen) viewer.requestFullscreen(); }catch(e){}
 }
 function closeViewer(){
   document.getElementById('viewer').classList.remove('open');
-  document.getElementById('viewerContent').innerHTML = '';
-  try { if (document.fullscreenElement) { document.exitFullscreen(); } } catch(e) {}
+  document.getElementById('viewerContent').innerHTML='';
+  try{ if(document.fullscreenElement) document.exitFullscreen(); }catch(e){}
 }
 function adminLogin(){
   if (isAdmin) { alert('Already logged in as Admin'); return; }
   var pin = prompt("Enter Admin PIN - Owner Only:");
   if (pin === "7789") {
     isAdmin = true;
-    try { localStorage.setItem('esAdmin','yes'); } catch(e) {}
+    try{ localStorage.setItem('esAdmin','yes'); }catch(e){}
     updateAdminUI(); renderAds();
     alert('Welcome Boss! You can now post FREE');
-  } else if (pin !== null && pin !== "") {
-    alert('Wrong PIN - Only owner can post FREE');
-  }
+  } else if (pin) alert('Wrong PIN');
 }
 function adminLogout(){
-  isAdmin = false;
-  try { localStorage.removeItem('esAdmin'); } catch(e) {}
+  isAdmin=false;
+  try{ localStorage.removeItem('esAdmin'); }catch(e){}
   updateAdminUI(); renderAds();
 }
 function toggleForm(){
-  var f = document.getElementById('formBox');
-  if (f.style.display === 'block') { f.style.display = 'none'; }
-  else { f.style.display = 'block'; }
+  var f=document.getElementById('formBox');
+  f.style.display = f.style.display==='block' ? 'none' : 'block';
 }
-function closePayment(){
-  var m = document.getElementById('payModal');
-  m.classList.remove('open');
-  m.style.display = 'none';
-}
-function openPayment(){
-  var m = document.getElementById('payModal');
-  m.classList.add('open');
-  m.style.display = 'flex';
-  m.style.alignItems = 'center';
-  m.style.justifyContent = 'center';
-}
+function closePayment(){ var m=document.getElementById('payModal'); m.classList.remove('open'); m.style.display='none'; }
+function openPayment(){ var m=document.getElementById('payModal'); m.classList.add('open'); m.style.display='flex'; }
+
 function handlePublishClick(){
-  var t = document.getElementById('title').value.trim();
-  var p = document.getElementById('price').value.trim();
-  var ph = document.getElementById('phone').value.trim();
-  var d = document.getElementById('desc').value.trim();
-  if (!t) { alert('Please fill Ad Title first'); document.getElementById('title').focus(); return; }
-  if (!p) { alert('Please fill Price first'); document.getElementById('price').focus(); return; }
-  if (!ph) { alert('Please fill Your Phone first'); document.getElementById('phone').focus(); return; }
-  if (!d) { alert('Please fill Description first'); document.getElementById('desc').focus(); return; }
-  if (isAdmin) { publishAd(); }
-  else { openPayment(); }
+  if(!document.getElementById('title').value.trim()){alert('Please fill Ad Title');return;}
+  if(!document.getElementById('price').value.trim()){alert('Please fill Price');return;}
+  if(!document.getElementById('phone').value.trim()){alert('Please fill Your Phone');return;}
+  if(!document.getElementById('desc').value.trim()){alert('Please fill Description');return;}
+  if(isAdmin) saveAd('approved','','');
+  else openPayment();
 }
 function sendVia(type){
-  var payer = document.getElementById('payerPhone').value.trim();
-  var trans = document.getElementById('transId').value.trim();
-  if (!payer) { alert('Enter MoMo number that paid'); return; }
-  if (!trans) { alert('Enter Transaction ID'); return; }
-  var msg = "NEW AD - ES ADVERTISERS\nTitle: " + document.getElementById('title').value + "\nCategory: " + document.getElementById('category').value + "\nPrice: " + document.getElementById('price').value + " UGX\nPhone: " + document.getElementById('phone').value + "\nLocation: " + (document.getElementById('location').value || 'Kampala') + "\nAd: " + document.getElementById('desc').value + "\nPhoto/Video Link: " + document.getElementById('mediaLink').value + "\nAmount: 3000 UGX\nMoMo Number Used: " + payer + "\nTransaction ID: " + trans + "\nPlease check and approve.";
-  if (type === 'wa') { window.open("https://wa.me/256730059110?text=" + encodeURIComponent(msg), "_blank"); }
-  else { window.location.href = "sms:+256730059110?body=" + encodeURIComponent(msg); }
-  closePayment();
-  alert('Sent! Admin will check Transaction ID ' + trans + ' in his MoMo for 3000 UGX.');
+  var payer=document.getElementById('payerPhone').value.trim();
+  var trans=document.getElementById('transId').value.trim();
+  if(!payer){alert('Enter MoMo number that paid');return;}
+  if(!trans){alert('Enter Transaction ID');return;}
+  saveAd('pending',payer,trans,function(){
+    var msg="NEW AD - ES ADVERTISERS\nTitle: "+document.getElementById('title').value+"\nPrice: "+document.getElementById('price').value+" UGX\nPhone: "+document.getElementById('phone').value+"\nMoMo Number Used: "+payer+"\nTransaction ID: "+trans+"\nPlease check and approve.";
+    closePayment();
+    if(type==='wa') window.open("https://wa.me/256730059110?text="+encodeURIComponent(msg),"_blank");
+    else window.location.href="sms:+256730059110?body="+encodeURIComponent(msg);
+  });
 }
-function publishAd(){
-  var fileInput = document.getElementById('mediaFile');
-  var link = document.getElementById('mediaLink').value;
-  function finish(mediaUrl, type){
-    var newAd = {title: document.getElementById('title').value, category: document.getElementById('category').value, price: Number(document.getElementById('price').value), phone: document.getElementById('phone').value, location: document.getElementById('location').value || 'Kampala', media: mediaUrl || 'https://images.unsplash.com/photo-1483985988355-763728e1935b?w=500', type: type, desc: document.getElementById('desc').value, isAdminAd: isAdmin};
-    ads.unshift(newAd);
-    try { localStorage.setItem('esAds', JSON.stringify(ads)); } catch(e) { alert('Photo too big - use photo link instead'); }
-    renderAds();
-    document.getElementById('formBox').style.display = 'none';
-    alert('Admin Ad Published FREE ✅');
+function saveAd(status,payer,trans,done){
+  var fileInput=document.getElementById('mediaFile');
+  var link=document.getElementById('mediaLink').value.trim();
+  function finish(mediaUrl,type){
+    db.collection('ads').add({
+      title:document.getElementById('title').value.trim(),
+      category:document.getElementById('category').value,
+      price:Number(document.getElementById('price').value),
+      phone:document.getElementById('phone').value.trim(),
+      location:document.getElementById('location').value.trim()||'Kampala',
+      media:mediaUrl||'https://images.unsplash.com/photo-1483985988355-763728e1935b?w=500',
+      type:type, desc:document.getElementById('desc').value.trim(),
+      status:status, payerPhone:payer||'', transId:trans||'',
+      createdAt:Date.now()
+    }).then(function(){
+      document.getElementById('formBox').style.display='none';
+      alert(status==='approved' ? 'Admin Ad Published FREE ✅ Now everyone can see it' : 'Ad saved! Admin will approve after checking MoMo.');
+      if(done) done();
+    }).catch(function(e){ alert('Error: '+e.message); });
   }
-  if (fileInput.files && fileInput.files[0]) {
-    var f = fileInput.files[0];
-    var r = new FileReader();
-    r.onload = function(e){ finish(e.target.result, f.type.indexOf('video') === 0 ? 'video' : 'image'); };
+  if(fileInput.files && fileInput.files[0]){
+    var f=fileInput.files[0];
+    if(f.type.indexOf('video')===0){ alert('Video file too big for database. Paste video link instead.'); return; }
+    var r=new FileReader();
+    r.onload=function(e){
+      var img=new Image();
+      img.onload=function(){
+        var c=document.createElement('canvas'), max=800, scale=Math.min(1,max/img.width);
+        c.width=img.width*scale; c.height=img.height*scale;
+        c.getContext('2d').drawImage(img,0,0,c.width,c.height);
+        finish(c.toDataURL('image/jpeg',0.7),'image');
+      };
+      img.src=e.target.result;
+    };
     r.readAsDataURL(f);
   } else {
-    var isV = link.slice(-4) === '.mp4';
-    finish(link, isV ? 'video' : 'image');
+    finish(link, link.slice(-4)==='.mp4' ? 'video' : 'image');
   }
+}
+function approveAd(id){ db.collection('ads').doc(id).update({status:'approved'}); }
+function deleteAd(idx){
+  if(!isAdmin) return;
+  if(confirm('Delete this ad?')) db.collection('ads').doc(ads[idx].id).delete();
 }
 function downloadAd(idx){
-  var ad = ads[idx]; if (!ad) return;
-  var a = document.createElement('a');
-  a.href = ad.media;
-  a.download = 'ad-' + idx + (ad.type === 'video' ? '.mp4' : '.jpg');
+  var ad=ads[idx]; if(!ad) return;
+  var a=document.createElement('a'); a.href=ad.media; a.download='ad-'+idx+'.jpg';
   document.body.appendChild(a); a.click(); a.remove();
-  alert('Downloading... Check Downloads');
 }
 function updateAdminUI(){
+  document.getElementById('adminBtn').style.display = isAdminDevice ? 'inline-block' : 'none';
   document.getElementById('adminBanner').style.display = isAdmin ? 'block' : 'none';
   document.getElementById('adminBtn').innerText = isAdmin ? '✅ Admin: ON' : '🔐 Admin';
+  document.getElementById('publishBtn').innerText = isAdmin ? 'Publish FREE (Admin) ✅' : 'Continue to Pay UGX 3,000 →';
 }
 function renderAds(){
-  var list = document.getElementById('adsList');
-  list.innerHTML = '';
-  var filtered = [];
-  for (var k=0;k<ads.length;k++){
-    if (currentFilter === 'All' || ads[k].category === currentFilter) { filtered.push({ad: ads[k], realIdx: k}); }
+  var list=document.getElementById('adsList'); list.innerHTML='';
+  var filtered=[];
+  for(var k=0;k<ads.length;k++){
+    var visible = ads[k].status==='approved' || isAdmin;
+    if(visible && (currentFilter==='All' || ads[k].category===currentFilter)) filtered.push({ad:ads[k],realIdx:k});
   }
-  document.getElementById('count').innerText = filtered.length;
-  document.getElementById('emptyMsg').style.display = filtered.length === 0 ? 'block' : 'none';
-  for (var i = 0; i < filtered.length; i++) {
-    var ad = filtered[i].ad;
-    var idx = filtered[i].realIdx;
-    var cleanPhone = (ad.phone || '').replace(/\s/g,'').replace(/^0/,'256');
-    var displayPhone = ad.phone || '';
-    var mediaId = 'media-' + idx;
-    var mediaHtml = ad.type === 'video' ? '<video id="' + mediaId + '" src="' + ad.media + '" controls playsinline></video>' : '<img id="' + mediaId + '" src="' + ad.media + '">';
-    var html = '<div class="card"><div class="media-wrap">' + mediaHtml + '<div class="media-controls"><button type="button" onclick="toggleFull(' + idx + ')">⛶ Fullscreen</button><button type="button" onclick="downloadAd(' + idx + ')">⬇ Download</button></div></div><div class="body"><span class="cat">' + ad.category + '</span><h3>' + ad.title + '</h3><div class="price">UGX ' + Number(ad.price).toLocaleString() + '</div><p>📍 ' + ad.location + '</p><p>' + ad.desc + '</p><div class="phone-box">📞 Seller Phone:<br><a href="tel:' + displayPhone + '">' + displayPhone + '</a><br><span style="font-size:12px;font-weight:normal;color:#555">Tap number to call</span></div><a class="whatsapp" href="https://wa.me/' + cleanPhone + '?text=Hi, I saw your ad: ' + encodeURIComponent(ad.title) + '" target="_blank">💬 Chat Seller on WhatsApp</a><button class="download-btn" type="button" onclick="downloadAd(' + idx + ')">⬇ Download This Ad</button>';
-    if (isAdmin) { html += '<button class="delete" onclick="deleteAd(' + idx + ')">Delete (Admin)</button>'; }
-    html += '</div></div>';
-    list.innerHTML += html;
+  document.getElementById('count').innerText=filtered.length;
+  var empty=document.getElementById('emptyMsg');
+  empty.style.display=filtered.length===0?'block':'none';
+  empty.innerText='No ads yet in this category. Be the first to post!';
+  for(var i=0;i<filtered.length;i++){
+    var ad=filtered[i].ad, idx=filtered[i].realIdx;
+    var cleanPhone=(ad.phone||'').replace(/\s/g,'').replace(/^0/,'256');
+    var mediaHtml=ad.type==='video' ? '<video src="'+esc(ad.media)+'" controls playsinline></video>' : '<img src="'+esc(ad.media)+'">';
+    var html='<div class="card"><div class="media-wrap">'+mediaHtml+'<div class="media-controls"><button type="button" onclick="toggleFull('+idx+')">⛶ Fullscreen</button><button type="button" onclick="downloadAd('+idx+')">⬇ Download</button></div></div><div class="body"><span class="cat">'+esc(ad.category)+'</span> '+(ad.status==='pending'?'<span class="pending-tag">PENDING - Txn: '+esc(ad.transId)+'</span>':'')+'<h3>'+esc(ad.title)+'</h3><div class="price">UGX '+Number(ad.price).toLocaleString()+'</div><p>📍 '+esc(ad.location)+'</p><p>'+esc(ad.desc)+'</p><div class="phone-box">📞 Seller Phone:<br><a href="tel:'+esc(ad.phone)+'">'+esc(ad.phone)+'</a><br><span style="font-size:12px;font-weight:normal;color:#555">Tap number to call</span></div><a class="whatsapp" href="https://wa.me/'+cleanPhone+'?text=Hi, I saw your ad: '+encodeURIComponent(ad.title||'')+'" target="_blank">💬 Chat Seller on WhatsApp</a><button class="download-btn" type="button" onclick="downloadAd('+idx+')">⬇ Download This Ad</button>';
+    if(isAdmin && ad.status==='pending') html+='<button class="approve" onclick="approveAd(\''+ad.id+'\')">✅ Approve This Ad</button>';
+    if(isAdmin) html+='<button class="delete" onclick="deleteAd('+idx+')">Delete (Admin)</button>';
+    html+='</div></div>';
+    list.innerHTML+=html;
   }
-}
-function deleteAd(idx){
-  if (!isAdmin) { alert('Only Admin can delete'); return; }
-  if (confirm('Delete this ad?')) { ads.splice(idx,1); try{ localStorage.setItem('esAds', JSON.stringify(ads)); }catch(e){} renderAds(); }
 }
 updateAdminUI();
-renderAds();
-</script>
-<!-- ES ADVERTISERS - REAL DATABASE + REAL PAYMENT - DO NOT DELETE -->
-<script type="module">
-import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-import { getFirestore, collection, addDoc, getDocs, query, where, updateDoc, doc, onSnapshot, orderBy } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-
-const firebaseConfig = {
-  apiKey: "AIzaSyCRPbMRvAxv-iCtriEi5tlmUQO0ocbTloY",
-  authDomain: "es-advertisers-71d47.firebaseapp.com",
-  projectId: "es-advertisers-71d47",
-  storageBucket: "es-advertisers-71d47.firebasestorage.app",
-  messagingSenderId: "526813555150",
-  appId: "1:526813555150:web:9802ea0999ff3f7021639f"
-};
-const app = initializeApp(firebaseConfig);
-const db = getFirestore(app);
-const MOMO_NUMBER = "0730059110";
-const ADMIN_PIN = "7789";
-window.ES_MOMO = MOMO_NUMBER;
-window.ES_ADMIN_PIN = ADMIN_PIN;
-window.ES_DB = db;
-window.ES_FIRE = { collection, addDoc, getDocs, query, where, updateDoc, doc, onSnapshot, orderBy };
-console.log("ES Firebase Connected ✅");
-
-// Helper: Save new ad to Firebase - call this from your existing Post Ad button
-window.saveAdToFirebase = async function(adData){
-  try{
-    await addDoc(collection(db, "ads"), {
-      ...adData,
-      status: "pending",
-      momoNumber: MOMO_NUMBER,
-      createdAt: new Date().toISOString()
-    });
-    alert("Ad sent for approval! After you pay to "+MOMO_NUMBER+", enter your Transaction ID. Admin will approve.");
-    return true;
-  }catch(e){ alert("Error saving ad: "+e.message); return false; }
-};
-
-// Helper: Admin approve
-window.approveAd = async function(adId, pin){
-  if(pin !== ADMIN_PIN){ alert("Wrong PIN"); return; }
-  await updateDoc(doc(db, "ads", adId), { status: "approved" });
-  alert("Approved ✅");
-};
-window.rejectAd = async function(adId, pin){
-  if(pin !== ADMIN_PIN){ alert("Wrong PIN"); return; }
-  await updateDoc(doc(db, "ads", adId), { status: "rejected" });
-  alert("Rejected");
-};
-</script>
-<!-- END ES REAL DATABASE -->
-<!-- REAL MOMO PAYMENT -->
-<div id="momoBox" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.8); z-index:9999; padding:20px; box-sizing:border-box;">
-  <div style="background:white; padding:20px; border-radius:12px; max-width:400px; margin:40px auto;">
-    <h3 style="margin:0 0 10px 0;">Pay with MTN MoMo</h3>
-    <p>Send money to:<br><b style="font-size:20px;">0730059110</b><br>Names: Check your MTN names</p>
-    <p>Amount: <b id="payAmount">UGX 5,000</b></p>
-    <p>After paying, enter MTN Transaction ID from SMS:</p>
-    <input id="txnId" type="text" placeholder="e.g. 1234567890" style="width:100%; padding:12px; border:1px solid #ccc; border-radius:8px; box-sizing:border-box;">
-    <button id="confirmPayBtn" style="width:100%; margin-top:12px; padding:12px; background:#FFCC00; border:none; border-radius:8px; font-weight:bold;">I Have Paid - Submit Ad</button>
-    <button onclick="document.getElementById('momoBox').style.display='none'" style="width:100%; margin-top:8px; padding:10px; background:#eee; border:none; border-radius:8px;">Cancel</button>
-  </div>
-</div>
-<script>
-document.addEventListener('click', function(e){
-  var btn = e.target.closest('button');
-  if(!btn) return;
-  var txt = (btn.innerText||'').toLowerCase();
-  if(txt.includes('post') || txt.includes('publish') || txt.includes('submit')){
-    if(btn.id === 'confirmPayBtn') return;
-    e.preventDefault();
-    var txnBox = document.getElementById('momoBox');
-    if(txnBox) txnBox.style.display='block';
-  }
-});
-document.getElementById('confirmPayBtn').onclick = function(){
-  var txn = document.getElementById('txnId').value.trim();
-  if(!txn){ alert('Please enter MTN Transaction ID from SMS'); return; }
-  localStorage.setItem('lastTxnId', txn);
-  alert('Ad submitted for review! Transaction: ' + txn + '. Admin will verify your MoMo payment to 0730059110 and approve.');
-  document.getElementById('momoBox').style.display='none';
-};
-</script>
-<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore-compat.js"></script>
-<script>
-const firebaseConfig = {
-  apiKey: "AIzaSyCrHMphDaI9NbqnmR9FzdXkQEveuA8_D6s",
-  authDomain: "es-advertisers-7f701.firebaseapp.com",
-  projectId: "es-advertisers-7f701",
-  storageBucket: "es-advertisers-7f701.firebasestorage.app",
-  messagingSenderId: "256172525364",
-  appId: "1:256172525364:web:e4d817b3cb4983957a8761"
-};
-firebase.initializeApp(firebaseConfig);
-const db = firebase.firestore();
-document.getElementById('confirmPayBtn').onclick = function(){
-  var txn = document.getElementById('txnId').value.trim();
-  if(!txn){ alert('Please enter MTN Transaction ID'); return; }
-  var inputs = document.querySelectorAll('input, textarea, select');
-  var adText = "";
-  inputs.forEach(function(i){ if(i.value && i.id!=='txnId' && i.id!=='search') adText += i.placeholder + ": " + i.value + " | "; });
-  db.collection('ads').add({
-    text: adText,
-    txnId: txn,
-    status: 'pending',
-    created: new Date().toISOString()
-  }).then(function(){
-    document.getElementById('momoBox').style.display='none';
-    var msg = "Hello ES Advertisers, I paid via MoMo. Txn: " + txn + ". Please approve my ad.";
-    window.open("https://wa.me/256730059110?text=" + encodeURIComponent(msg), '_blank');
-    alert('Ad saved as PENDING. Admin will verify MoMo and approve.');
-  });
-};
-function loadLiveAds(){
-  db.collection('ads').where('status','==','approved').onSnapshot(function(snap){
-    var box = document.getElementById('liveAdsBox');
-    if(!box){ box = document.createElement('div'); box.id='liveAdsBox'; document.body.prepend(box); }
-    box.innerHTML = '<h3>Live Ads</h3>';
-    snap.forEach(function(doc){
-      var d = doc.data();
-      box.innerHTML += '<div style="border:1px solid #ddd;padding:10px;margin:10px;border-radius:8px;">'+d.text+'<br><small>Txn: '+d.txnId+'</small></div>';
-    });
-  });
-}
-loadLiveAds();
 </script>
 </body>
 </html>
