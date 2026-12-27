@@ -214,6 +214,7 @@ function sendVia(type){
 function saveAd(status,payer,trans,done){
   var fileInput=document.getElementById('mediaFile');
   var link=document.getElementById('mediaLink').value.trim();
+  var btn=document.getElementById('publishBtn');
   function finish(mediaUrl,type){
     db.collection('ads').add({
       title:document.getElementById('title').value.trim(),
@@ -226,28 +227,31 @@ function saveAd(status,payer,trans,done){
       status:status, payerPhone:payer||'', transId:trans||'',
       createdAt:Date.now()
     }).then(function(){
+      btn.disabled=false; updateAdminUI();
       document.getElementById('formBox').style.display='none';
       alert(status==='approved' ? 'Admin Ad Published FREE ✅ Now everyone can see it' : 'Ad saved! Admin will approve after checking MoMo.');
       if(done) done();
-    }).catch(function(e){ alert('Error: '+e.message); });
+    }).catch(function(e){ btn.disabled=false; updateAdminUI(); alert('Error: '+e.message); });
   }
   if(fileInput.files && fileInput.files[0]){
     var f=fileInput.files[0];
-    if(f.type.indexOf('video')===0){ alert('Video file too big for database. Paste video link instead.'); return; }
-    var r=new FileReader();
-    r.onload=function(e){
-      var img=new Image();
-      img.onload=function(){
-        var c=document.createElement('canvas'), max=800, scale=Math.min(1,max/img.width);
-        c.width=img.width*scale; c.height=img.height*scale;
-        c.getContext('2d').drawImage(img,0,0,c.width,c.height);
-        finish(c.toDataURL('image/jpeg',0.7),'image');
-      };
-      img.src=e.target.result;
-    };
-    r.readAsDataURL(f);
+    var isVideo=f.type.indexOf('video')===0;
+    if(isVideo && f.size>100*1024*1024){ alert('Video too big. Max 100MB.'); return; }
+    if(!isVideo && f.size>10*1024*1024){ alert('Photo too big. Max 10MB.'); return; }
+    btn.disabled=true; btn.innerText='Uploading... please wait';
+    var fd=new FormData();
+    fd.append('file',f);
+    fd.append('upload_preset','es_ads');
+    fetch('https://api.cloudinary.com/v1_1/dbyffhgl/auto/upload',{method:'POST',body:fd})
+    .then(function(r){ return r.json(); })
+    .then(function(data){
+      if(!data.secure_url) throw new Error(data.error ? data.error.message : 'Upload failed');
+      finish(data.secure_url, data.resource_type==='video' ? 'video' : 'image');
+    })
+    .catch(function(e){ btn.disabled=false; updateAdminUI(); alert('Upload error: '+e.message); });
   } else {
-    finish(link, link.slice(-4)==='.mp4' ? 'video' : 'image');
+    var low=link.toLowerCase();
+    finish(link, (low.indexOf('.mp4')>-1||low.indexOf('.mov')>-1||low.indexOf('.webm')>-1) ? 'video' : 'image');
   }
 }
 function approveAd(id){ db.collection('ads').doc(id).update({status:'approved'}); }
